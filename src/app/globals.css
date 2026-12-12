@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+/* Basic resets for a clean look */
+body {
+  background-color: #f9fafb;
+  color: #111827;
+}
