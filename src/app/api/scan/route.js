@@ -23,17 +23,27 @@ export async function POST(request) {
 
     // 2. Check cache
     const cachedScan = await query(
-      "SELECT result_json FROM scans WHERE image_hash = $1",
+      "SELECT extracted_json FROM scans WHERE image_hash = $1",
       [imageHash]
     );
 
     if (cachedScan.rows.length > 0) {
-      const parsedResult =
-        typeof cachedScan.rows[0].result_json === "string"
-          ? JSON.parse(cachedScan.rows[0].result_json)
-          : cachedScan.rows[0].result_json;
+      const cachedItems =
+        typeof cachedScan.rows[0].extracted_json === "string"
+          ? JSON.parse(cachedScan.rows[0].extracted_json)
+          : cachedScan.rows[0].extracted_json;
+      if (!Array.isArray(cachedItems)) {
+        throw new Error("Cached scan extraction is invalid");
+      }
 
-      return NextResponse.json({ cached: true, results: parsedResult });
+      const refreshedResults = await Promise.all(
+        cachedItems.map(async (item) => ({
+          ...item,
+          match: await matchProduct(item.item_text),
+        }))
+      );
+
+      return NextResponse.json({ cached: true, results: refreshedResults });
     }
 
     // 3. Check if Groq is configured

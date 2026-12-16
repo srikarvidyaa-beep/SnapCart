@@ -1,91 +1,136 @@
-
 'use client';
 
-import { useState, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { savePhoto } from '@/lib/client/savedPhotos';
 
-export default function UploadForm({ onScan, disabled }) {
+export default function UploadForm({ onScan, onPreviewChange, disabled }) {
   const [file, setFile] = useState(null);
   const [preview, setPreview] = useState(null);
+  const [savedPhotoId, setSavedPhotoId] = useState(null);
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const [photoNotice, setPhotoNotice] = useState('');
+  const [storageError, setStorageError] = useState('');
+  const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef(null);
 
-  const handleFileChange = (e) => {
-    const selectedFile = e.target.files[0];
+  useEffect(() => {
+    return () => {
+      if (preview) URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
 
-    if (selectedFile) {
-      setFile(selectedFile);
+  const selectFile = (selectedFile, savedPhotoId = null) => {
+    if (!selectedFile || (selectedFile.type && !selectedFile.type.startsWith('image/'))) return;
 
-      if (preview) {
-        URL.revokeObjectURL(preview);
-      }
+    setFile(selectedFile);
+    setSavedPhotoId(savedPhotoId);
+    setPhotoNotice('');
+    setStorageError('');
+    const nextPreview = URL.createObjectURL(selectedFile);
+    setPreview(nextPreview);
+    onPreviewChange?.(nextPreview);
+  };
 
-      setPreview(URL.createObjectURL(selectedFile));
+  const handleFileChange = (event) => {
+    selectFile(event.target.files?.[0]);
+    event.target.value = '';
+  };
+
+  const handleDrop = (event) => {
+    event.preventDefault();
+    setDragging(false);
+    if (!disabled) selectFile(event.dataTransfer.files?.[0]);
+  };
+
+  const handleSavePhoto = async () => {
+    if (!file || savedPhotoId || savingPhoto) return;
+
+    setSavingPhoto(true);
+    setPhotoNotice('');
+    setStorageError('');
+    try {
+      const savedPhoto = await savePhoto(file);
+      setSavedPhotoId(savedPhoto.id);
+      setPhotoNotice('Saved on this device for next time.');
+    } catch (error) {
+      setStorageError(error.message || 'Could not save this photo on this device.');
+    } finally {
+      setSavingPhoto(false);
     }
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-
-    if (file) {
-      onScan(file, 'receipt');
-    }
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (file && !disabled) onScan(file, 'receipt');
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-
-      {/* Receipt Upload */}
-      <div
-        className="border-2 border-dashed border-gray-300 rounded-lg p-6 text-center hover:bg-gray-50 transition cursor-pointer"
-        onClick={() => !disabled && fileInputRef.current?.click()}
+    <form className="upload-form" id="upload" onSubmit={handleSubmit}>
+      <label
+        className={`upload-dropzone${dragging ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}`}
+        htmlFor="grocery-image"
+        onDragEnter={(event) => {
+          event.preventDefault();
+          if (!disabled) setDragging(true);
+        }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+        }}
+        onDrop={handleDrop}
       >
         <input
-          type="file"
           ref={fileInputRef}
+          id="grocery-image"
+          type="file"
           onChange={handleFileChange}
           accept="image/*"
           capture="environment"
-          className="hidden"
           disabled={disabled}
         />
+        <span className="upload-symbol" aria-hidden="true">
+          {file ? '↗' : '+'}
+        </span>
+        <span className="upload-copy">
+          <strong>{file ? file.name : 'Add a grocery photo'}</strong>
+          <small>{file ? 'Ready to scan' : 'Drop an image or choose from your device'}</small>
+        </span>
+        <span className="upload-browse">Choose photo</span>
+      </label>
 
-        {preview ? (
-          <img
-            src={preview}
-            alt="Receipt Preview"
-            className="max-h-48 mx-auto rounded-lg shadow-sm"
-          />
+      {file && (
+        <div className="photo-save-controls">
+          <button
+            className="save-photo-button"
+            type="button"
+            onClick={handleSavePhoto}
+            disabled={disabled || savingPhoto || !!savedPhotoId}
+          >
+            {savedPhotoId
+              ? 'Saved on this device'
+              : savingPhoto
+                ? 'Saving photo...'
+                : 'Save photo for next time'}
+          </button>
+          <span>Private to this browser. Not uploaded until you scan.</span>
+        </div>
+      )}
+
+      {photoNotice && <p className="photo-storage-notice" role="status">{photoNotice}</p>}
+      {storageError && <p className="scan-error photo-storage-error" role="alert">{storageError}</p>}
+
+      <button className="primary-button" type="submit" disabled={!file || disabled}>
+        {disabled ? (
+          <>
+            <span className="button-spinner" aria-hidden="true" />
+            Identifying items
+          </>
         ) : (
-          <div className="text-gray-500">
-            <svg
-              className="mx-auto h-12 w-12 text-gray-400"
-              stroke="currentColor"
-              fill="none"
-              viewBox="0 0 48 48"
-            >
-              <path
-                d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-
-            <p className="mt-1 text-sm">
-              Click to upload or take a receipt photo
-            </p>
-          </div>
+          <>
+            Build My Basket <span aria-hidden="true">↗</span>
+          </>
         )}
-      </div>
-
-      {/* Scan Button */}
-      <button
-        type="submit"
-        disabled={!file || disabled}
-        className="w-full bg-blue-600 text-white font-semibold py-3 px-4 rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition"
-      >
-        {disabled ? 'Processing...' : 'Scan Receipt'}
       </button>
-
     </form>
   );
 }

@@ -1,8 +1,8 @@
 import './globals.css';
 
 export const metadata = {
-  title: 'SnapCart',
-  description: 'Scan your receipt, we match the items.',
+  title: 'SnapCart | From Photo to Basket',
+  description: 'Turn a grocery photo into an AI-powered shopping basket.',
 };
 
 export default function RootLayout({ children }) {
